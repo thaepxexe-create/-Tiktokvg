@@ -1,4 +1,3 @@
-
 name: Build Follow Exchange TH V4 APK
 
 on:
@@ -20,29 +19,37 @@ jobs:
         run: |
           echo "Checking project files..."
 
-          if [ ! -f settings.gradle ]; then
-            ZIP_FILE=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
-
-            if [ -z "$ZIP_FILE" ]; then
-              echo "::error::No source ZIP found"
-              exit 1
-            fi
-
+          if [ ! -f settings.gradle ] && [ ! -f settings.gradle.kts ]; then
             mkdir -p /tmp/source
-            unzip -q "$ZIP_FILE" -d /tmp/source
 
-            SETTINGS=$(find /tmp/source -name settings.gradle | head -n 1)
+            # แตก ZIP ทุกไฟล์ใน repo
+            find . -name "*.zip" -not -path "./.git/*" | while read -r Z; do
+              echo "Unzipping $Z"
+              unzip -qo "$Z" -d "$(mktemp -d -p /tmp/source)"
+            done
+
+            # แตก ZIP ที่ซ้อนอยู่ข้างใน (1 ชั้น)
+            find /tmp/source -name "*.zip" | while read -r Z; do
+              echo "Unzipping nested $Z"
+              unzip -qo "$Z" -d "$(mktemp -d -p /tmp/source)"
+            done
+
+            SETTINGS=$(find /tmp/source . \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
 
             if [ -z "$SETTINGS" ]; then
-              echo "::error::settings.gradle not found"
+              echo "Files found:"
+              find . /tmp/source -type f -not -path "./.git/*" | head -n 200
+              echo "::error::settings.gradle(.kts) not found"
               exit 1
             fi
 
-            cp -r "$(dirname "$SETTINGS")"/. .
+            echo "Project found at: $(dirname "$SETTINGS")"
+            cp -a "$(dirname "$SETTINGS")"/. .
           fi
 
-          if [ ! -f app/src/main/java/com/followexchange/th/MainActivity.java ]; then
-            echo "::error::MainActivity.java not found"
+          if [ -z "$(find app/src/main \( -name MainActivity.java -o -name MainActivity.kt \) 2>/dev/null)" ]; then
+            find . -type f -not -path "./.git/*" | head -n 200
+            echo "::error::MainActivity not found"
             exit 1
           fi
 
